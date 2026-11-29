@@ -168,22 +168,29 @@ $('#cs').onclick=send;$('#ci').onkeydown=e=>{if(e.key=='Enter')send()};
 // ===== Puzzles (sets, cycles; progress stays in this browser) =====
 const TH={mix:['Mezcla','Mix'],mateIn1:['Mate en 1','Mate in 1'],mateIn2:['Mate en 2','Mate in 2'],mateIn3:['Mate en 3','Mate in 3'],fork:['Horquilla','Fork'],pin:['Clavada','Pin'],discoveredAttack:['Ataque descubierto','Discovered attack'],hangingPiece:['Pieza colgada','Hanging piece'],backRankMate:['Mate de pasillo','Back rank mate'],sacrifice:['Sacrificio','Sacrifice'],endgame:['Final','Endgame']};
 const LV={easiest:['Muy fácil','Easiest'],easier:['Fácil','Easier'],normal:['Normal','Normal'],harder:['Difícil','Harder'],hardest:['Muy difícil','Hardest']};
-const Z={rel:['Puzzle recargado','Puzzle reloaded'],new:['Nuevo set','New set'],cont:['Continuar','Continue'],theme:['Tema','Theme'],level:['Dificultad','Difficulty'],size:['Puzzles','Puzzles'],cycles:['Ciclos','Cycles'],create:['Crear set','Create set'],loading:['Cargando…','Loading…'],cyc:['Ciclo','Cycle'],rating:['Rating','Rating'],white:['Juegas con blancas','You play white'],black:['Juegas con negras','You play black'],good:['Correcto','Correct'],bad:['Error. Esta era la jugada','Wrong. This was the move'],skip:['Saltar','Skip'],exit:['Salir','Leave'],delc:['¿Eliminar este set?','Delete this set?'],cdone:['Ciclo terminado','Cycle finished'],time:['Tiempo','Time'],errs:['Errores','Errors'],acc:['Precisión','Accuracy'],next:['Siguiente ciclo','Next cycle'],nextp:['Siguiente','Next'],auto:['Abrir el siguiente automáticamente','Open the next one automatically'],sdone:['Set terminado','Set finished'],arch:['Archivo','Archive'],none:['Aún no hay sets terminados','No finished sets yet'],empty:['No llegaron puzzles. Prueba otro tema.','No puzzles came back. Try another theme.']};
+const Z={wait:['Límite de Lichess, esperando','Lichess limit, waiting'],asked:['pedidos','asked'],nospace:['No hay espacio en el navegador para este set','Not enough browser storage for this set'],cancel:['Cancelar descarga','Cancel download'],rel:['Puzzle recargado','Puzzle reloaded'],new:['Nuevo set','New set'],cont:['Continuar','Continue'],theme:['Tema','Theme'],level:['Elo aproximado','Approximate Elo'],size:['Puzzles','Puzzles'],cycles:['Ciclos','Cycles'],create:['Crear set','Create set'],loading:['Cargando…','Loading…'],cyc:['Ciclo','Cycle'],rating:['Rating','Rating'],white:['Juegas con blancas','You play white'],black:['Juegas con negras','You play black'],good:['Correcto','Correct'],bad:['Error. Esta era la jugada','Wrong. This was the move'],skip:['Saltar','Skip'],exit:['Salir','Leave'],delc:['¿Eliminar este set?','Delete this set?'],cdone:['Ciclo terminado','Cycle finished'],time:['Tiempo','Time'],errs:['Errores','Errors'],acc:['Precisión','Accuracy'],next:['Siguiente ciclo','Next cycle'],nextp:['Siguiente','Next'],auto:['Abrir el siguiente automáticamente','Open the next one automatically'],sdone:['Set terminado','Set finished'],arch:['Archivo','Archive'],none:['Aún no hay sets terminados','No finished sets yet'],empty:['No llegaron puzzles. Prueba otro tema.','No puzzles came back. Try another theme.']};
 let SETS=[],SET=null,PZ=null,ARCH=[],AUTO=localStorage.eauto!=='0';
 try{SETS=JSON.parse(localStorage.esets||'[]');ARCH=JSON.parse(localStorage.earch||'[]').filter(a=>!a.inc);
   const old=JSON.parse(localStorage.eset||'null');if(old){SETS.push(old);localStorage.removeItem('eset')}}catch(e){}
 SETS.forEach(s=>{s.mi=s.mi||[];s.id=s.id||Math.random()});
-const save=()=>{try{localStorage.esets=JSON.stringify(SETS);localStorage.earch=JSON.stringify(ARCH)}catch(e){}};
+const save=()=>{try{localStorage.esets=JSON.stringify(SETS);localStorage.earch=JSON.stringify(ARCH);return true}catch(e){return false}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const lg=p=>p[lang=='es'?0:1],mm=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=f=>Chessops.Chess.fromSetup(Chessops.parseFen(f).unwrap()).unwrap(),sqn=Chessops.makeSquare;
 const opts=(o,sel)=>Object.keys(o).map(k=>`<option value="${k}"${k==sel?' selected':''}>${lg(o[k])}</option>`).join('');
-const nums=a=>a.map(n=>`<option>${n}</option>`).join('');
+const nums=(a,sel)=>a.map(n=>`<option${n==sel?' selected':''}>${n}</option>`).join('');
+const OFF={easiest:-600,easier:-300,normal:0,harder:300,hardest:600},r50=n=>Math.round(n/50)*50;
+const myRating=()=>{const r=user&&user.perfs&&user.perfs.puzzle&&user.perfs.puzzle.rating;return Math.round(r||1500)};
+const bandOf=k=>{const c=myRating()+OFF[k];return[r50(c-100),r50(c+100)]};
+const lvOpts=sel=>Object.keys(LV).map(k=>{const b=bandOf(k);return`<option value="${k}"${k==sel?' selected':''}>≈ ${b[0]}–${b[1]} · ${lg(LV[k])}</option>`}).join('');
+const eloTxt=s=>s.elo?`${s.elo[0]}–${s.elo[1]}`:lg(LV[s.level]||[s.level,s.level]);
 // accuracy = puzzles solved on the first try / puzzles attempted, in the current cycle
 const acc=s=>{const q=s.q.map(i=>s.puz[i].id),done=s.size-q.length,pend=s.mi.filter(i=>q.includes(i)).length,att=done+pend;return att?Math.round((done-(s.mi.length-pend))/att*100):null};
 const pct=r=>r.acc!=null?r.acc+'%':r.err+' err';
-const archHtml=()=>ARCH.length?ARCH.slice(0,12).map(a=>`<p class="mute"><b>${esc(lg(TH[a.name]||[a.name,a.name]))}</b> · ${esc(lg(LV[a.level]||[a.level,a.level]))} · ${a.size}×${a.cycles}<br>${a.res.map(r=>`${mm(r.ms)} · ${pct(r)}`).join(' → ')}</p>`).join(''):`<p class="mute">${lg(Z.none)}</p>`;
+const archHtml=()=>ARCH.length?ARCH.slice(0,12).map(a=>`<p class="mute"><b>${esc(lg(TH[a.name]||[a.name,a.name]))}</b> · ${esc(eloTxt(a))} · ${a.size}×${a.cycles}<br>${a.res.map(r=>`${mm(r.ms)} · ${pct(r)}`).join(' → ')}</p>`).join(''):`<p class="mute">${lg(Z.none)}</p>`;
 
+const SIZES=[25,50,75,100,200,300,400,500,600,700,800,900,1000];
 // turn an API puzzle into a stored one: position where the solver moves + solution
 function prep(x){
   const mv=(x.game.pgn||'').split(' ').filter(Boolean),sol=x.puzzle.solution;
@@ -195,26 +202,44 @@ function prep(x){
   }
   return null;
 }
+let MAKING=false,STOP=false;
 async function create(){
   if(!user)return login();
-  const a=$('#pth').value,d=$('#plv').value,n=+$('#psz').value,c=+$('#pcy').value,pm=$('#pmsg');pm.textContent=lg(Z.loading);
+  const btn=$('[data-act=create]');
+  if(MAKING){STOP=true;return}                                  // second tap = stop and use what has been downloaded
+  const a=$('#pth').value,d=$('#plv').value,n=+$('#psz').value,c=+$('#pcy').value,pm=$('#pmsg');
+  MAKING=true;STOP=false;btn.textContent=lg(Z.cancel);
+  const puz=[],seen=new Set();let calls=0,waits=0,failMsg='';const maxCalls=Math.ceil(n/50)*3+6;
   try{
-    const r=await fetch(`${API}/api/puzzle/batch/${a}?nb=${n}&difficulty=${d}`,{headers:hdr()});
-    if(!r.ok){pm.textContent=r.status==401||r.status==403?T[lang].need:T[lang].fail+r.status;return}
-    const puz=(await r.json()).puzzles.map(prep).filter(Boolean);
-    if(!puz.length){pm.textContent=lg(Z.empty);return}
-    SET={id:Date.now(),name:a,level:d,size:puz.length,cycles:c,cycle:1,puz,q:puz.map((_,i)=>i),cms:0,err:0,mi:[],res:[],lt:0,pause:false};
-    SETS.push(SET);save();view();
-  }catch(e){pm.textContent=T[lang].fail+e.message}
+    while(puz.length<n&&calls<maxCalls&&!STOP){
+      pm.textContent=lg(Z.loading)+' '+puz.length+'/'+n;calls++;
+      const r=await fetch(`${API}/api/puzzle/batch/${a}?nb=${Math.min(50,n-puz.length+5)}&difficulty=${d}`,{headers:hdr()});
+      if(r.status==429){                                          // Lichess rate limit: wait a minute and go on
+        if(++waits>4)break;calls--;
+        for(let s=62;s>0&&!STOP;s--){pm.textContent=lg(Z.wait)+' '+s+'s ('+puz.length+'/'+n+')';await sleep(1000)}
+        continue}
+      if(!r.ok){failMsg=r.status==401||r.status==403?T[lang].need:T[lang].fail+r.status;break}
+      const j=await r.json();let added=0;
+      for(const x of j.puzzles||[]){if(puz.length>=n)break;const id=x.puzzle.id;if(seen.has(id))continue;seen.add(id);const p=prep(x);if(p){puz.push(p);added++}}
+      if(!added&&calls>2)break;                                   // nothing new keeps coming: stop asking
+    }
+  }catch(e){failMsg=T[lang].fail+e.message}
+  MAKING=false;STOP=false;btn.textContent=lg(Z.create);
+  if(!puz.length){pm.textContent=failMsg||lg(Z.empty);return}
+  const rs=puz.map(p=>p.r).sort((x,y)=>x-y),lo=rs[Math.floor(rs.length*.1)],hi=rs[Math.ceil(rs.length*.9)-1];     // real range of this set: 10th to 90th percentile
+  SET={id:Date.now(),name:a,level:d,want:n,size:puz.length,cycles:c,cycle:1,puz,q:puz.map((_,i)=>i),cms:0,err:0,mi:[],res:[],lt:0,pause:false,elo:[Math.round(lo/10)*10,Math.round(hi/10)*10]};
+  SETS.push(SET);
+  if(!save()){SETS.pop();SET=null;pm.textContent=lg(Z.nospace);return}
+  view();
 }
 function home(){
   clearTimeout(PT);clearTimeout(RT);PZ=null;SET=null;resetBoard();
-  const list=SETS.map(s=>{const a=acc(s);return `<div class="set" data-act="open" data-id="${s.id}"><div><b>${esc(lg(TH[s.name]))} · ${esc(lg(LV[s.level]))}</b><small>${lg(Z.cyc)} ${s.cycle}/${s.cycles} · ${s.pause?lg(Z.cdone):(s.size-s.q.length)+'/'+s.size} · ${lg(Z.acc)} ${a==null?'—':a+'%'}</small></div><button class="x" data-act="del" data-id="${s.id}">✕</button></div>`}).join('');
+  const list=SETS.map(s=>{const a=acc(s);return `<div class="set" data-act="open" data-id="${s.id}"><div><b>${esc(lg(TH[s.name]))} · ${esc(eloTxt(s))}</b><small>${lg(Z.cyc)} ${s.cycle}/${s.cycles} · ${s.pause?lg(Z.cdone):(s.size-s.q.length)+'/'+s.size}${s.want>s.size?' ('+s.want+' '+lg(Z.asked)+')':''} · ${lg(Z.acc)} ${a==null?'—':a+'%'}</small></div><button class="x" data-act="del" data-id="${s.id}">✕</button></div>`}).join('');
   $('#pzv').innerHTML=(SETS.length?`<h2>${lg(Z.cont)}</h2>${list}<hr>`:'')+
    `<h2>${lg(Z.new)}</h2><label class="mute">${lg(Z.theme)}</label><select id="pth">${opts(TH)}</select>
-    <label class="mute">${lg(Z.level)}</label><select id="plv">${opts(LV,'normal')}</select>
-    <div class="row"><div style="flex:1"><label class="mute">${lg(Z.size)}</label><select id="psz">${nums([10,25,50])}</select></div>
-    <div style="flex:1"><label class="mute">${lg(Z.cycles)}</label><select id="pcy">${nums([3,6,9])}</select></div></div>
+    <label class="mute">${lg(Z.level)}</label><select id="plv">${lvOpts('normal')}</select>
+    <div class="row"><div style="flex:1"><label class="mute">${lg(Z.size)}</label><select id="psz">${nums(SIZES,50)}</select></div>
+    <div style="flex:1"><label class="mute">${lg(Z.cycles)}</label><select id="pcy">${nums([3,5,7],3)}</select></div></div>
     <button class="primary" data-act="create">${lg(Z.create)}</button><p class="mute" id="pmsg"></p>
     <details><summary>${lg(Z.arch)} (${ARCH.length})</summary>${archHtml()}</details>`;
 }
@@ -288,7 +313,7 @@ function solved(){
 }
 function endCycle(){
   const s=SET;s.res.push({c:s.cycle,ms:s.cms,err:s.err,acc:Math.round((s.size-s.mi.length)/s.size*100)});
-  if(s.cycle>=s.cycles){ARCH.unshift({name:s.name,level:s.level,size:s.size,cycles:s.cycles,res:s.res});SETS=SETS.filter(x=>x!==s);save();home();$('#pmsg').textContent=lg(Z.sdone);return}
+  if(s.cycle>=s.cycles){ARCH.unshift({name:s.name,level:s.level,elo:s.elo,size:s.size,cycles:s.cycles,res:s.res});SETS=SETS.filter(x=>x!==s);save();home();$('#pmsg').textContent=lg(Z.sdone);return}
   s.pause=true;save();view();
 }
 $('#pzv').onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,s=SET;
@@ -357,8 +382,9 @@ async function libPlay(l){if(!user){const m=$('#lmsg');if(m)m.textContent=bz('lo
   const r=await post('/api/challenge/ai',{level:8,variant:'fromPosition',fen:l.fen,color:pos.turn});
   if(!r.ok){LIBGAME=null;const t=await r.text(),m=$('#lmsg')||$('#res');m.textContent=r.status==401||r.status==403?T[lang].need:T[lang].fail+t.slice(0,120)}}
 paint();paintVariant();
-finish().then(me).then(u=>{user=u;paint();
+finish().then(me).then(u=>{user=u;paint();if(!$('#puzp').hidden&&!SET&&!PZ)home();
   if(u)stream('/api/stream/event',ev=>{if(ev.type=='gameStart')openGame(ev.game.gameId||ev.game.id)})});
 if(location.hash=='#puzzles')show('puz');
 if(location.hash=='#biblioteca')show('lib');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});     // ask the browser not to drop the saved app and puzzle sets
