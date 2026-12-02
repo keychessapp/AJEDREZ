@@ -1351,7 +1351,6 @@ function mountPawnMines(boardEl, panel) {
 // ---------- Drill registry: every new drill is added here (add its name to T.es.names and T.en.names) ----------
 const DRILLS = [
   // board basics, then seeing attacks and safety
-  { id: 'square-name', mount: mountSquareName },
   { id: 'safe-square', mount: mountSafeSquare },
   { id: 'safe-moves', mount: mountSafeMoves },
   { id: 'loose-pieces', mount: mountLoosePieces },
@@ -1365,7 +1364,8 @@ const DRILLS = [
   { id: 'knight-forks', mount: mountKnightForks },
   { id: 'pawn-mines', mount: mountPawnMines },
   // route through pawns (like Pawn Mines, with any piece)
-  { id: 'capture-path', mount: mountCapturePath }
+  { id: 'capture-path', mount: mountCapturePath },
+   { id: 'square-name', mount: mountSquareName }
 ];
 let cur = null;
 const sel = $('#drill');
