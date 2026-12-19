@@ -25,7 +25,7 @@ function paint(){
   document.querySelectorAll('[data-i]').forEach(e=>e.textContent=L[e.dataset.i]);
   document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=L[e.dataset.ph]);
   $('#lang').textContent=L.other;
-  $('#auth').textContent=user?`${user.username} · ${L.logout}`:L.login;
+  $('#auth').textContent=user?`${user.username} · ${L.logout}`:(localStorage.tok&&!ACC?'Lichess ✓':L.login);
   $('#resign').textContent=G&&G.n<2?L.abort:L.resign;
 }
 $('#lang').onclick=()=>{lang=lang=='es'?'en':'es';localStorage.lang=lang;paint();if(!$('#puzp').hidden){SET&&!SET.pause&&PZ?info():view()}else if(!$('#libp').hidden)libView()};
@@ -34,7 +34,9 @@ $('#presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;
 const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 function resetBoard(){cg.set({fen:START,viewOnly:false,lastMove:undefined,check:false,orientation:'white',movable:{free:true,color:'both',events:{}}});cg.setShapes([]);
   ['#oppn','#myn'].forEach(s=>$(s).textContent='');['#oc','#mc'].forEach(s=>$(s).textContent='--:--')}
-function show(w){$('#playp').hidden=w!='play';$('#gamep').hidden=w!='game';$('#puzp').hidden=w!='puz';$('#libp').hidden=w!='lib';
+function show(w){if(w=='play'||w=='puz'||w=='lib'){try{localStorage.eview=w}catch(_){}}
+  if(w=='play'||w=='lib')goOnline(true);
+  $('#playp').hidden=w!='play';$('#gamep').hidden=w!='game';$('#puzp').hidden=w!='puz';$('#libp').hidden=w!='lib';
   document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v==(w=='game'?(G&&G.lib?'lib':'play'):w)));
   if(w=='play'){clearBadge();G=null;resetBoard()}
   if(w=='puz'){clearBadge();G=null;resetBoard();view()}
@@ -62,7 +64,15 @@ async function me(){
   if(!localStorage.tok)return null;
   try{const r=await fetch(API+'/api/account',{headers:hdr()});if(!r.ok){delete localStorage.tok;return null}return r.json()}catch(e){return null}
 }
-$('#auth').onclick=()=>{if(user){delete localStorage.tok;user=null;paint()}else login()};
+// Lichess is contacted only when something needs it: Play and Biblioteca (account + live games), or creating a puzzle set (account).
+// Opening the app, the puzzles you already have and the drills never touch the network.
+var ACC=null,LIVE=false;
+function goOnline(live){
+  ACC=ACC||finish().then(me).then(u=>{user=u;paint();if(!$('#puzp').hidden&&!SET&&!PZ)home();return u});
+  if(live&&!LIVE){LIVE=true;ACC.then(u=>{if(u)stream('/api/stream/event',ev=>{if(ev.type=='gameStart'&&!(!$('#puzp').hidden&&PZ))openGame(ev.game.gameId||ev.game.id)})})}
+  return ACC;
+}
+$('#auth').onclick=async()=>{if(!user&&localStorage.tok&&!ACC)await goOnline();if(user){delete localStorage.tok;user=null;paint()}else login()};
 
 // streaming (ndjson)
 async function stream(p,on,opt={}){
@@ -204,6 +214,7 @@ function prep(x){
 }
 let MAKING=false,STOP=false;
 async function create(){
+  if(!user&&localStorage.tok)await goOnline();
   if(!user)return login();
   const btn=$('[data-act=create]');
   if(MAKING){STOP=true;return}                                  // second tap = stop and use what has been downloaded
@@ -382,9 +393,8 @@ async function libPlay(l){if(!user){const m=$('#lmsg');if(m)m.textContent=bz('lo
   const r=await post('/api/challenge/ai',{level:8,variant:'fromPosition',fen:l.fen,color:pos.turn});
   if(!r.ok){LIBGAME=null;const t=await r.text(),m=$('#lmsg')||$('#res');m.textContent=r.status==401||r.status==403?T[lang].need:T[lang].fail+t.slice(0,120)}}
 paint();paintVariant();
-finish().then(me).then(u=>{user=u;paint();if(!$('#puzp').hidden&&!SET&&!PZ)home();
-  if(u)stream('/api/stream/event',ev=>{if(ev.type=='gameStart')openGame(ev.game.gameId||ev.game.id)})});
-if(location.hash=='#puzzles')show('puz');
-if(location.hash=='#biblioteca')show('lib');
+const HOME=location.hash=='#puzzles'?'puz':location.hash=='#biblioteca'?'lib':(['play','puz','lib'].includes(localStorage.eview)?localStorage.eview:'puz');
+if(/[?&]code=/.test(location.search))goOnline();                 // coming back from the Lichess login
+show(HOME);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});     // ask the browser not to drop the saved app and puzzle sets
